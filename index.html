@@ -1,0 +1,1374 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neko Brew Coffee — Pengalaman Kafe 3D Interaktif</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js untuk Efek Suara Meong & Klik Halus -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & Playfair Display -->
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome untuk Ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+                        serif: ['"Playfair Display"', 'serif'],
+                    },
+                    colors: {
+                        coffee: {
+                            950: '#180e0a',
+                            900: '#261710',
+                            800: '#3c2419',
+                            700: '#5c3827',
+                            500: '#8d5b42',
+                            300: '#d4a373',
+                            100: '#faedcd',
+                            50: '#fefae0',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #180e0a;
+            color: #fefae0;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            cursor: grab;
+        }
+
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        /* Glassmorphism Estetik Hangat */
+        .glass-panel {
+            background: rgba(38, 23, 16, 0.65);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(212, 163, 115, 0.25);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        .glass-card {
+            background: rgba(60, 36, 25, 0.55);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(212, 163, 115, 0.18);
+            transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .glass-card:hover {
+            background: rgba(92, 56, 39, 0.75);
+            border-color: rgba(212, 163, 115, 0.5);
+            transform: translateY(-2px);
+        }
+
+        /* Custom Scrollbar untuk Daftar Menu */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: rgba(24, 14, 10, 0.4);
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(212, 163, 115, 0.4);
+            border-radius: 10px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(212, 163, 115, 0.7);
+        }
+
+        /* Transisi Slide */
+        .slide-section {
+            transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+            opacity: 0;
+            transform: translateY(20px);
+        }
+
+        .slide-section.active {
+            pointer-events: auto;
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Balon Bicara Kucing */
+        @keyframes floatBubble {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-6px) scale(1.03); }
+        }
+        .cat-bubble {
+            animation: floatBubble 2.5s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Latar Belakang 3D WebGL -->
+    <div id="canvas-container"></div>
+
+    <!-- Header / Navbar Atas -->
+    <header class="fixed top-0 left-0 right-0 z-30 px-4 sm:px-8 py-4 flex items-center justify-between pointer-events-none">
+        <!-- Brand Logo -->
+        <div class="pointer-events-auto flex items-center gap-3 glass-panel px-4 py-2.5 rounded-full cursor-pointer" onclick="goToSlide(0)">
+            <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-coffee-500 to-coffee-300 flex items-center justify-center text-coffee-950 font-bold shadow-md">
+                <i class="fa-solid fa-cat text-lg"></i>
+            </div>
+            <div>
+                <h1 class="font-serif font-bold text-base sm:text-lg leading-none text-coffee-50 tracking-wide">Neko Brew</h1>
+                <p class="text-[10px] sm:text-xs text-coffee-300 tracking-widest uppercase">3D Cat & Coffee</p>
+            </div>
+        </div>
+
+        <!-- Menu Navigasi Desktop & Tombol Pemilik -->
+        <nav class="pointer-events-auto flex items-center gap-2 sm:gap-3">
+            <div class="hidden md:flex items-center glass-panel rounded-full p-1.5 gap-1">
+                <button onclick="goToSlide(0)" id="nav-0" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all bg-coffee-300 text-coffee-950 font-semibold">Beranda</button>
+                <button onclick="goToSlide(1)" id="nav-1" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all text-coffee-100 hover:text-white">Menu Kopi</button>
+                <button onclick="goToSlide(2)" id="nav-2" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all text-coffee-100 hover:text-white flex items-center gap-1.5">
+                    <i class="fa-solid fa-key text-xs text-coffee-300"></i> Mode Pemilik
+                </button>
+                <button onclick="goToSlide(3)" id="nav-3" class="nav-btn px-4 py-1.5 rounded-full text-sm font-medium transition-all text-coffee-100 hover:text-white">Hubungi Kami</button>
+            </div>
+
+            <!-- Tombol Cepat Toggle Mode Pemilik untuk Mobile/Tablet -->
+            <button onclick="goToSlide(2)" class="md:hidden glass-panel px-3.5 py-2 rounded-full text-xs font-semibold text-coffee-300 flex items-center gap-1.5 active:scale-95 transition">
+                <i class="fa-solid fa-pen-to-square"></i> Pemilik
+            </button>
+
+            <!-- Tombol Interaksi Cepat dengan Kucing -->
+            <button onclick="petCat()" title="Elus Kucing Maskot" class="glass-panel w-10 h-10 rounded-full flex items-center justify-center text-coffee-300 hover:text-coffee-50 hover:bg-coffee-700/60 transition active:scale-90">
+                <i class="fa-solid fa-paw"></i>
+            </button>
+        </nav>
+    </header>
+
+    <!-- Balon Ucapan Interaktif Kucing 3D -->
+    <div id="cat-speech" class="fixed top-20 right-4 sm:right-10 z-20 pointer-events-none opacity-0 transition-opacity duration-300">
+        <div class="cat-bubble glass-panel px-4 py-2.5 rounded-2xl rounded-tr-none border-coffee-300/50 flex items-center gap-2.5 max-w-xs">
+            <span class="text-xl">🐱</span>
+            <p id="cat-speech-text" class="text-xs sm:text-sm font-medium text-coffee-50">Meow~ Selamat datang di Neko Brew!</p>
+        </div>
+    </div>
+
+    <!-- KONTEN UTAMA BERBASIS SLIDE -->
+    <main class="relative z-10 w-full h-full flex items-center justify-center px-4 sm:px-8 md:px-14 pointer-events-none">
+
+        <!-- SLIDE 0: BERANDA (HERO) -->
+        <section id="slide-0" class="slide-section active w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div class="lg:col-span-6 glass-panel p-6 sm:p-8 md:p-10 rounded-3xl">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-coffee-800/80 border border-coffee-300/30 text-coffee-300 text-xs font-semibold mb-4">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                    Suasana Kafe 3D Interaktif
+                </div>
+                <h2 class="font-serif text-3xl sm:text-5xl font-bold text-coffee-50 leading-tight mb-4">
+                    Kehangatan Kopi & Teman Berbulu di <span class="text-coffee-300 italic">Neko Brew</span>
+                </h2>
+                <p class="text-coffee-100/85 text-sm sm:text-base leading-relaxed mb-6">
+                    Nikmati seduhan biji kopi pilihan ditemani <strong>Mochi</strong>, maskot kucing 3D kami. Geser layar untuk melihat sekeliling kafe, klik Mochi untuk menyapanya, atau jelajahi menu spesial kami.
+                </p>
+                <div class="flex flex-wrap items-center gap-3">
+                    <button onclick="goToSlide(1)" class="px-6 py-3 rounded-full bg-gradient-to-r from-coffee-300 to-amber-500 text-coffee-950 font-bold text-sm shadow-lg shadow-amber-900/40 hover:brightness-110 transition active:scale-95 flex items-center gap-2">
+                        <i class="fa-solid fa-mug-hot"></i> Lihat Menu Kopi
+                    </button>
+                    <button onclick="petCat()" class="px-5 py-3 rounded-full glass-card text-coffee-50 font-semibold text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-cat text-coffee-300"></i> Sapa Mochi (Klik Kucing)
+                    </button>
+                </div>
+                <div class="mt-6 pt-4 border-t border-coffee-300/15 flex items-center justify-between text-xs text-coffee-300/80">
+                    <span><i class="fa-solid fa-hand-pointer mr-1.5"></i> Drag layar untuk memutar kamera 3D</span>
+                    <span><i class="fa-solid fa-arrows-left-right mr-1.5"></i> Gunakan panah / tombol bawah</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- SLIDE 1: MENU & DESKRIPSI KOPI -->
+        <section id="slide-1" class="slide-section w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div class="lg:col-span-5 hidden lg:block">
+                <!-- Ruang kosong agar objek 3D cangkir kopi & biji kopi di sebelah kiri terlihat jelas -->
+                <div class="glass-panel inline-block p-4 rounded-2xl mt-56">
+                    <p class="text-xs text-coffee-300 font-semibold uppercase tracking-wider mb-1">Fokus 3D</p>
+                    <p class="text-sm text-coffee-50 font-serif italic" id="selected-coffee-3d-label">Seduhan Segar dengan Uap Hangat</p>
+                </div>
+            </div>
+
+            <div class="lg:col-span-7 glass-panel p-5 sm:p-7 rounded-3xl max-h-[74vh] flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-coffee-300/20">
+                    <div>
+                        <h2 class="font-serif text-2xl sm:text-3xl font-bold text-coffee-50">Daftar Menu & Racikan</h2>
+                        <p class="text-xs sm:text-sm text-coffee-300">Klik menu untuk melihat detail & mengubah warna seduhan 3D</p>
+                    </div>
+                    <button onclick="goToSlide(2)" class="px-3.5 py-1.5 rounded-full bg-coffee-800 hover:bg-coffee-700 border border-coffee-300/30 text-xs font-semibold text-coffee-300 transition flex items-center gap-1.5">
+                        <i class="fa-solid fa-pen"></i> Edit Menu (Pemilik)
+                    </button>
+                </div>
+
+                <!-- Kontainer List Menu Dinamis -->
+                <div id="menu-list-container" class="custom-scroll overflow-y-auto pr-2 space-y-3 flex-1">
+                    <!-- Item menu di-render lewat JavaScript -->
+                </div>
+            </div>
+        </section>
+
+        <!-- SLIDE 2: MODE PEMILIK (OWNER DASHBOARD / EDIT MENU) -->
+        <section id="slide-2" class="slide-section w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div class="lg:col-span-12 glass-panel p-5 sm:p-7 rounded-3xl max-h-[76vh] flex flex-col">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-coffee-300/20">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300">
+                            <i class="fa-solid fa-store"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-serif text-xl sm:text-2xl font-bold text-coffee-50">Dashboard Pemilik Kafe</h2>
+                            <p class="text-xs text-coffee-300">Ubah deskripsi, harga, atau tambah menu kopi baru (Tersimpan otomatis)</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="resetDefaultMenu()" class="px-3 py-1.5 rounded-full bg-red-950/60 hover:bg-red-900/80 border border-red-400/30 text-xs text-red-200 transition">
+                            <i class="fa-solid fa-rotate-left mr-1"></i> Reset Default
+                        </button>
+                        <button onclick="goToSlide(1)" class="px-4 py-1.5 rounded-full bg-coffee-300 text-coffee-950 font-bold text-xs hover:brightness-110 transition">
+                            Lihat Hasil di Menu <i class="fa-solid fa-arrow-right ml-1"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 overflow-y-auto custom-scroll pr-1">
+                    <!-- Form Tambah / Edit Menu -->
+                    <div class="lg:col-span-5 glass-card p-4 sm:p-5 rounded-2xl h-fit">
+                        <h3 id="form-title" class="font-semibold text-base text-coffee-300 mb-3 flex items-center gap-2">
+                            <i class="fa-solid fa-plus-circle"></i> Tambah Menu Kopi Baru
+                        </h3>
+                        <form id="coffee-form" onsubmit="handleSaveMenu(event)" class="space-y-3">
+                            <input type="hidden" id="edit-id" value="">
+                            <div>
+                                <label class="block text-xs text-coffee-100/80 mb-1">Nama Minuman / Kopi</label>
+                                <input type="text" id="coffee-name" required placeholder="Contoh: Hazelnut Latte" class="w-full px-3.5 py-2 rounded-xl bg-coffee-950/70 border border-coffee-300/30 text-sm text-coffee-50 focus:outline-none focus:border-coffee-300">
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-coffee-100/80 mb-1">Harga (Rp)</label>
+                                    <input type="text" id="coffee-price" required placeholder="28.000" class="w-full px-3.5 py-2 rounded-xl bg-coffee-950/70 border border-coffee-300/30 text-sm text-coffee-50 focus:outline-none focus:border-coffee-300">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-coffee-100/80 mb-1">Warna Seduhan 3D</label>
+                                    <select id="coffee-color" class="w-full px-3 py-2 rounded-xl bg-coffee-950/70 border border-coffee-300/30 text-sm text-coffee-50 focus:outline-none focus:border-coffee-300">
+                                        <option value="#2b170e">Hitam Pekat (Espresso)</option>
+                                        <option value="#8c583a">Cokelat Susu (Latte)</option>
+                                        <option value="#b87a4b">Karamel Emas (Macchiato)</option>
+                                        <option value="#557a46">Hijau Matcha (Matcha)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-xs text-coffee-100/80 mb-1">Deskripsi Rasa & Komposisi</label>
+                                <textarea id="coffee-desc" rows="3" required placeholder="Tuliskan cita rasa, aroma, dan komposisi kopi..." class="w-full px-3.5 py-2 rounded-xl bg-coffee-950/70 border border-coffee-300/30 text-sm text-coffee-50 focus:outline-none focus:border-coffee-300"></textarea>
+                            </div>
+                            <div class="flex items-center gap-2 pt-1">
+                                <button type="submit" id="submit-btn" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-coffee-300 to-amber-500 text-coffee-950 font-bold text-sm hover:brightness-110 transition">
+                                    Simpan Menu
+                                </button>
+                                <button type="button" id="cancel-edit-btn" onclick="cancelEdit()" class="hidden px-4 py-2.5 rounded-xl bg-coffee-800 text-coffee-100 text-sm hover:bg-coffee-700 transition">
+                                    Batal
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Daftar Menu untuk Diedit / Dihapus -->
+                    <div class="lg:col-span-7 space-y-2.5">
+                        <h3 class="font-semibold text-sm text-coffee-300 mb-2">Klik ikon pensil untuk mengubah deskripsi/harga menu:</h3>
+                        <div id="owner-menu-list" class="space-y-2.5 max-h-[45vh] overflow-y-auto custom-scroll pr-1">
+                            <!-- Item editor di-render lewat JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SLIDE 3: CONTACT US (WHATSAPP, EMAIL, SOSIAL MEDIA) -->
+        <section id="slide-3" class="slide-section w-full max-w-6xl grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div class="lg:col-span-6 glass-panel p-6 sm:p-8 rounded-3xl">
+                <span class="text-xs font-bold uppercase tracking-widest text-coffee-300">Kunjungi & Sapa Kami</span>
+                <h2 class="font-serif text-3xl sm:text-4xl font-bold text-coffee-50 mt-1 mb-3">Hubungi Neko Brew</h2>
+                <p class="text-sm text-coffee-100/85 mb-6 leading-relaxed">
+                    Ingin reservasi meja dekat area bermain kucing, memesan biji kopi sangrai, atau bekerja sama? Hubungi kami langsung melalui kanal di bawah ini.
+                </p>
+
+                <!-- Tombol Aksi Kontak Langsung -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                    <!-- WhatsApp -->
+                    <a href="https://wa.me/6281234567890?text=Halo%20Neko%20Brew%20Coffee!%20Saya%20ingin%20bertanya%20tentang%20menu%20dan%20reservasi." target="_blank" rel="noopener noreferrer" class="glass-card p-4 rounded-2xl flex items-center gap-3.5 group">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-400 text-xl group-hover:scale-110 transition">
+                            <i class="fa-brands fa-whatsapp"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-coffee-300">WhatsApp Reservasi</p>
+                            <p class="text-sm font-bold text-coffee-50">+62 812-3456-7890</p>
+                        </div>
+                    </a>
+
+                    <!-- Email -->
+                    <a href="mailto:halo@nekobrewcoffee.id?subject=Pertanyaan%20Pelanggan%20Neko%20Brew" class="glass-card p-4 rounded-2xl flex items-center gap-3.5 group">
+                        <div class="w-11 h-11 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 text-xl group-hover:scale-110 transition">
+                            <i class="fa-solid fa-envelope"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-coffee-300">Email Resmi</p>
+                            <p class="text-sm font-bold text-coffee-50">halo@nekobrew.id</p>
+                        </div>
+                    </a>
+
+                    <!-- Instagram -->
+                    <a href="https://instagram.com" target="_blank" rel="noopener noreferrer" class="glass-card p-4 rounded-2xl flex items-center gap-3.5 group">
+                        <div class="w-11 h-11 rounded-xl bg-pink-500/20 border border-pink-400/40 flex items-center justify-center text-pink-400 text-xl group-hover:scale-110 transition">
+                            <i class="fa-brands fa-instagram"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-coffee-300">Instagram</p>
+                            <p class="text-sm font-bold text-coffee-50">@nekobrew.3d</p>
+                        </div>
+                    </a>
+
+                    <!-- TikTok -->
+                    <a href="https://tiktok.com" target="_blank" rel="noopener noreferrer" class="glass-card p-4 rounded-2xl flex items-center gap-3.5 group">
+                        <div class="w-11 h-11 rounded-xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center text-cyan-300 text-xl group-hover:scale-110 transition">
+                            <i class="fa-brands fa-tiktok"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs text-coffee-300">TikTok Kafe</p>
+                            <p class="text-sm font-bold text-coffee-50">@nekobrewcoffee</p>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Alamat & Jam Operasional -->
+                <div class="p-4 rounded-2xl bg-coffee-950/60 border border-coffee-300/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-coffee-100/80">
+                    <div>
+                        <i class="fa-solid fa-location-dot text-coffee-300 mr-1.5"></i> Jl. Aroma Kopi No. 88, Jakarta Selatan
+                    </div>
+                    <div>
+                        <i class="fa-solid fa-clock text-coffee-300 mr-1.5"></i> Buka Setiap Hari: 08.00 – 22.00 WIB
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Kontrol Navigasi Slide Bawah (Prev, Indikator Dot, Next) -->
+    <footer class="fixed bottom-5 left-0 right-0 z-30 flex items-center justify-center px-4 pointer-events-none">
+        <div class="pointer-events-auto glass-panel px-4 py-2.5 rounded-full flex items-center gap-4">
+            <button onclick="prevSlide()" aria-label="Slide Sebelumnya" class="w-9 h-9 rounded-full bg-coffee-800/80 hover:bg-coffee-700 text-coffee-50 flex items-center justify-center transition active:scale-90">
+                <i class="fa-solid fa-chevron-left text-xs"></i>
+            </button>
+
+            <!-- Indikator Slide -->
+            <div class="flex items-center gap-2.5">
+                <button onclick="goToSlide(0)" class="slide-dot w-7 h-2.5 rounded-full bg-coffee-300 transition-all duration-300" title="Beranda"></button>
+                <button onclick="goToSlide(1)" class="slide-dot w-2.5 h-2.5 rounded-full bg-coffee-300/35 hover:bg-coffee-300/70 transition-all duration-300" title="Menu Kopi"></button>
+                <button onclick="goToSlide(2)" class="slide-dot w-2.5 h-2.5 rounded-full bg-coffee-300/35 hover:bg-coffee-300/70 transition-all duration-300" title="Mode Pemilik"></button>
+                <button onclick="goToSlide(3)" class="slide-dot w-2.5 h-2.5 rounded-full bg-coffee-300/35 hover:bg-coffee-300/70 transition-all duration-300" title="Hubungi Kami"></button>
+            </div>
+
+            <button onclick="nextSlide()" aria-label="Slide Berikutnya" class="w-9 h-9 rounded-full bg-coffee-800/80 hover:bg-coffee-700 text-coffee-50 flex items-center justify-center transition active:scale-90">
+                <i class="fa-solid fa-chevron-right text-xs"></i>
+            </button>
+        </div>
+    </footer>
+
+    <!-- Notifikasi Toast Kustom -->
+    <div id="toast-msg" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 glass-panel px-5 py-2.5 rounded-full text-xs sm:text-sm font-medium text-coffee-50 border-coffee-300/50 opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2">
+        <i class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toast-text">Perubahan berhasil disimpan!</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. DATA MENU KOPI & MANAJEMEN PEMILIK
+        // ==========================================
+        const DEFAULT_MENU = [
+            {
+                id: '1',
+                name: 'Neko Signature Espresso',
+                price: '24.000',
+                color: '#2b170e',
+                desc: 'Ekstraksi murni biji Arabika Gayo sangrai medium-dark dengan crema tebal, sentuhan cokelat hitam, dan aroma kacang panggang.'
+            },
+            {
+                id: '2',
+                name: 'Mochi Caramel Macchiato',
+                price: '34.000',
+                color: '#b87a4b',
+                desc: 'Perpaduan lembut susu segar steamed, espresso khas Neko Brew, dan saus karamel buatan sendiri dengan pola telinga kucing.'
+            },
+            {
+                id: '3',
+                name: 'Creamy Cappuccino',
+                price: '30.000',
+                color: '#8c583a',
+                desc: 'Keseimbangan klasik antara espresso kaya rasa, susu hangat, dan microfoam tebal yang lembut di setiap tegukan.'
+            },
+            {
+                id: '4',
+                name: 'Uji Matcha Espresso Fusion',
+                price: '36.000',
+                color: '#557a46',
+                desc: 'Bubuk matcha premium dari Uji Jepang berpadu dengan susu oat creamy dan satu shot espresso hangat.'
+            }
+        ];
+
+        let menuItems = [];
+        const STORAGE_KEY = 'nekobrew_menu_v1';
+
+        function loadMenuData() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    menuItems = JSON.parse(saved);
+                } else {
+                    menuItems = [...DEFAULT_MENU];
+                    saveMenuData();
+                }
+            } catch (e) {
+                menuItems = [...DEFAULT_MENU];
+            }
+            renderMenuLists();
+        }
+
+        function saveMenuData() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(menuItems));
+            } catch (e) {
+                console.warn('Gagal menyimpan ke localStorage:', e);
+            }
+        }
+
+        function renderMenuLists() {
+            const customerContainer = document.getElementById('menu-list-container');
+            const ownerContainer = document.getElementById('owner-menu-list');
+
+            customerContainer.innerHTML = '';
+            ownerContainer.innerHTML = '';
+
+            if (menuItems.length === 0) {
+                customerContainer.innerHTML = `<p class="text-sm text-coffee-300/70 text-center py-8">Belum ada menu kopi. Silakan tambahkan lewat Mode Pemilik.</p>`;
+                ownerContainer.innerHTML = `<p class="text-xs text-coffee-300/70 text-center py-4">Daftar menu kosong.</p>`;
+                return;
+            }
+
+            menuItems.forEach((item) => {
+                // Render untuk Pengunjung (Slide 1)
+                const card = document.createElement('div');
+                card.className = 'glass-card p-4 rounded-2xl cursor-pointer flex items-start justify-between gap-4';
+                card.onclick = () => selectCoffeeIn3D(item);
+                card.innerHTML = `
+                    <div class="flex items-start gap-3.5">
+                        <div class="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center border border-coffee-300/30 shadow-inner" style="background-color: ${item.color}">
+                            <i class="fa-solid fa-mug-saucer text-coffee-50 text-sm"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-bold text-coffee-50 text-base">${escapeHTML(item.name)}</h4>
+                            <p class="text-xs sm:text-sm text-coffee-100/80 mt-1 leading-relaxed">${escapeHTML(item.desc)}</p>
+                        </div>
+                    </div>
+                    <div class="text-right flex-shrink-0">
+                        <span class="inline-block px-3 py-1 rounded-full bg-coffee-950/70 border border-coffee-300/30 text-coffee-300 font-bold text-xs sm:text-sm">
+                            Rp ${escapeHTML(item.price)}
+                        </span>
+                    </div>
+                `;
+                customerContainer.appendChild(card);
+
+                // Render untuk Pemilik (Slide 2)
+                const ownerRow = document.createElement('div');
+                ownerRow.className = 'glass-card p-3.5 rounded-2xl flex items-center justify-between gap-3';
+                ownerRow.innerHTML = `
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full inline-block flex-shrink-0" style="background-color: ${item.color}"></span>
+                            <h4 class="font-bold text-sm text-coffee-50 truncate">${escapeHTML(item.name)}</h4>
+                            <span class="text-xs text-coffee-300 font-semibold">• Rp ${escapeHTML(item.price)}</span>
+                        </div>
+                        <p class="text-xs text-coffee-100/75 truncate mt-1">${escapeHTML(item.desc)}</p>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-shrink-0">
+                        <button onclick="startEditMenu('${item.id}')" title="Ubah Menu" class="w-8 h-8 rounded-lg bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 flex items-center justify-center transition">
+                            <i class="fa-solid fa-pen text-xs"></i>
+                        </button>
+                        <button onclick="deleteMenu('${item.id}')" title="Hapus Menu" class="w-8 h-8 rounded-lg bg-red-500/20 hover:bg-red-500/40 text-red-300 flex items-center justify-center transition">
+                            <i class="fa-solid fa-trash text-xs"></i>
+                        </button>
+                    </div>
+                `;
+                ownerContainer.appendChild(ownerRow);
+            });
+        }
+
+        function handleSaveMenu(e) {
+            e.preventDefault();
+            const id = document.getElementById('edit-id').value;
+            const name = document.getElementById('coffee-name').value.trim();
+            const price = document.getElementById('coffee-price').value.trim();
+            const color = document.getElementById('coffee-color').value;
+            const desc = document.getElementById('coffee-desc').value.trim();
+
+            if (!name || !price || !desc) return;
+
+            if (id) {
+                const idx = menuItems.findIndex(m => m.id === id);
+                if (idx !== -1) {
+                    menuItems[idx] = { id, name, price, color, desc };
+                    showToast(`Menu "${name}" berhasil diperbarui!`);
+                }
+            } else {
+                const newItem = {
+                    id: Date.now().toString(),
+                    name,
+                    price,
+                    color,
+                    desc
+                };
+                menuItems.unshift(newItem);
+                showToast(`Menu baru "${name}" ditambahkan!`);
+            }
+
+            saveMenuData();
+            renderMenuLists();
+            cancelEdit();
+            selectCoffeeIn3D(menuItems[0]);
+        }
+
+        function startEditMenu(id) {
+            const item = menuItems.find(m => m.id === id);
+            if (!item) return;
+
+            document.getElementById('edit-id').value = item.id;
+            document.getElementById('coffee-name').value = item.name;
+            document.getElementById('coffee-price').value = item.price;
+            document.getElementById('coffee-color').value = item.color;
+            document.getElementById('coffee-desc').value = item.desc;
+
+            document.getElementById('form-title').innerHTML = `<i class="fa-solid fa-pen-to-square text-amber-400"></i> Edit Menu: ${escapeHTML(item.name)}`;
+            document.getElementById('submit-btn').textContent = 'Simpan Perubahan';
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
+        }
+
+        function cancelEdit() {
+            document.getElementById('coffee-form').reset();
+            document.getElementById('edit-id').value = '';
+            document.getElementById('form-title').innerHTML = `<i class="fa-solid fa-plus-circle"></i> Tambah Menu Kopi Baru`;
+            document.getElementById('submit-btn').textContent = 'Simpan Menu';
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+        }
+
+        function deleteMenu(id) {
+            menuItems = menuItems.filter(m => m.id !== id);
+            saveMenuData();
+            renderMenuLists();
+            if (document.getElementById('edit-id').value === id) {
+                cancelEdit();
+            }
+            showToast('Menu kopi telah dihapus.');
+        }
+
+        function resetDefaultMenu() {
+            menuItems = [...DEFAULT_MENU];
+            saveMenuData();
+            renderMenuLists();
+            cancelEdit();
+            showToast('Menu dikembalikan ke daftar awal.');
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast-msg');
+            document.getElementById('toast-text').textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-2');
+            }, 3000);
+        }
+
+        // ==========================================
+        // 2. AUDIO INTERAKTIF (TONE.JS)
+        // ==========================================
+        let synthInitialized = false;
+        let meowSynth = null;
+
+        function playMeowSound() {
+            try {
+                if (typeof Tone === 'undefined') return;
+                if (!synthInitialized) {
+                    Tone.start();
+                    meowSynth = new Tone.Synth({
+                        oscillator: { type: 'triangle' },
+                        envelope: { attack: 0.08, decay: 0.2, sustain: 0.3, release: 0.4 }
+                    }).toDestination();
+                    meowSynth.volume.value = -10;
+                    synthInitialized = true;
+                }
+                const now = Tone.now();
+                meowSynth.triggerAttackRelease('E5', '0.15', now);
+                meowSynth.frequency.exponentialRampToValueAtTime(680, now + 0.12);
+                meowSynth.frequency.exponentialRampToValueAtTime(420, now + 0.38);
+            } catch (e) {
+                // Abaikan jika browser memblokir audio sebelum interaksi penuh
+            }
+        }
+
+        // ==========================================
+        // 3. SISTEM NAVIGASI SLIDE & TRANSISI KAMERA 3D
+        // ==========================================
+        let currentSlide = 0;
+        const totalSlides = 4;
+
+        // Preset Posisi Kamera & Target LookAt untuk setiap Slide
+        const CAMERA_SLIDES = [
+            // Slide 0: Beranda (Tampilan keseluruhan meja kafe, cangkir & maskot kucing)
+            { pos: { x: 2.2, y: 2.6, z: 5.2 }, target: { x: -0.6, y: 1.0, z: 0 } },
+            // Slide 1: Menu Kopi (Fokus dekat ke cangkir kopi & biji kopi di sebelah kiri layar)
+            { pos: { x: -2.4, y: 2.1, z: 3.1 }, target: { x: 0.4, y: 0.85, z: 0.2 } },
+            // Slide 2: Mode Pemilik (Sudut pandang atas/hangat melihat seluruh meja kerja)
+            { pos: { x: 0.0, y: 4.5, z: 4.8 }, target: { x: 0.0, y: 0.8, z: 0 } },
+            // Slide 3: Contact Us (Fokus dekat ke maskot kucing Mochi di sebelah kanan layar)
+            { pos: { x: 2.8, y: 2.0, z: 3.2 }, target: { x: 0.2, y: 1.1, z: -0.1 } }
+        ];
+
+        let targetCamPos = new THREE.Vector3(2.2, 2.6, 5.2);
+        let targetLookAt = new THREE.Vector3(-0.6, 1.0, 0);
+        let currentLookAt = new THREE.Vector3(-0.6, 1.0, 0);
+
+        // Offset rotasi manual dari drag mouse/touch pengguna
+        let userYaw = 0;
+        let userPitch = 0;
+
+        function goToSlide(index) {
+            if (index < 0 || index >= totalSlides) return;
+            currentSlide = index;
+
+            // Reset sedikit rotasi manual saat pindah slide agar sudut kamera presisi
+            userYaw *= 0.2;
+            userPitch *= 0.2;
+
+            // Update target posisi kamera 3D
+            const preset = CAMERA_SLIDES[index];
+            targetCamPos.set(preset.pos.x, preset.pos.y, preset.pos.z);
+            targetLookAt.set(preset.target.x, preset.target.y, preset.target.z);
+
+            // Update Visibilitas Section HTML
+            for (let i = 0; i < totalSlides; i++) {
+                const sec = document.getElementById(`slide-${i}`);
+                const navBtn = document.getElementById(`nav-${i}`);
+                if (i === index) {
+                    sec.classList.add('active');
+                    if (navBtn) {
+                        navBtn.classList.add('bg-coffee-300', 'text-coffee-950', 'font-semibold');
+                        navBtn.classList.remove('text-coffee-100');
+                    }
+                } else {
+                    sec.classList.remove('active');
+                    if (navBtn) {
+                        navBtn.classList.remove('bg-coffee-300', 'text-coffee-950', 'font-semibold');
+                        navBtn.classList.add('text-coffee-100');
+                    }
+                }
+            }
+
+            // Update Indikator Dot Bawah
+            const dots = document.querySelectorAll('.slide-dot');
+            dots.forEach((dot, idx) => {
+                if (idx === index) {
+                    dot.classList.remove('w-2.5', 'bg-coffee-300/35');
+                    dot.classList.add('w-7', 'bg-coffee-300');
+                } else {
+                    dot.classList.remove('w-7', 'bg-coffee-300');
+                    dot.classList.add('w-2.5', 'bg-coffee-300/35');
+                }
+            });
+        }
+
+        function nextSlide() {
+            goToSlide((currentSlide + 1) % totalSlides);
+        }
+
+        function prevSlide() {
+            goToSlide((currentSlide - 1 + totalSlides) % totalSlides);
+        }
+
+        // Navigasi Keyboard (Panah Kiri/Kanan)
+        window.addEventListener('keydown', (e) => {
+            if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+            if (e.key === 'ArrowRight') nextSlide();
+            if (e.key === 'ArrowLeft') prevSlide();
+        });
+
+        // ==========================================
+        // 4. PEMBANGUNAN SCENE 3D (THREE.JS)
+        // ==========================================
+        let scene, camera, renderer;
+        let catGroup, catHead, catTail, catEarL, catEarR, catPupilL, catPupilR;
+        let coffeeLiquidMat, steamParticles = [], floatingBeans = [];
+        let catHappyTimer = 0;
+        let raycaster = new THREE.Raycaster();
+        let mouse = new THREE.Vector2();
+
+        const CAT_QUOTES = [
+            "Meow~ Kopi hari ini harum sekali!",
+            "Purrrr... Terima kasih sudah mengelusku!",
+            "Coba Mochi Caramel Macchiato, favoritku!",
+            "Meow! Selamat bersantai di Neko Brew ☕",
+            "Purr~ Jangan lupa ajak teman ke sini ya!"
+        ];
+
+        function petCat() {
+            catHappyTimer = 2.5; // Durasi animasi senang kucing (detik)
+            playMeowSound();
+
+            const bubble = document.getElementById('cat-speech');
+            const textEl = document.getElementById('cat-speech-text');
+            textEl.textContent = CAT_QUOTES[Math.floor(Math.random() * CAT_QUOTES.length)];
+
+            bubble.classList.remove('opacity-0');
+            bubble.classList.add('opacity-100');
+
+            clearTimeout(window.bubbleTimeout);
+            window.bubbleTimeout = setTimeout(() => {
+                bubble.classList.remove('opacity-100');
+                bubble.classList.add('opacity-0');
+            }, 3500);
+        }
+
+        function selectCoffeeIn3D(item) {
+            if (!item || !coffeeLiquidMat) return;
+            coffeeLiquidMat.color.set(item.color);
+            const label = document.getElementById('selected-coffee-3d-label');
+            if (label) {
+                label.textContent = `${item.name} — Rp ${item.price}`;
+            }
+            showToast(`Menampilkan seduhan: ${item.name}`);
+        }
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+
+            // Scene & Kabut Hangat Kafe
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x1a0f0a);
+            scene.fog = new THREE.FogExp2(0x1a0f0a, 0.065);
+
+            // Kamera
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(2.2, 2.6, 5.2);
+
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.15;
+            container.appendChild(renderer.domElement);
+
+            // Pencahayaan Kafe Hangat
+            const ambientLight = new THREE.AmbientLight(0xffdcb8, 0.55);
+            scene.add(ambientLight);
+
+            // Lampu Gantung Utama di atas meja
+            const pendantLight = new THREE.PointLight(0xffaa55, 1.8, 15);
+            pendantLight.position.set(0, 4.2, 0.5);
+            pendantLight.castShadow = true;
+            pendantLight.shadow.mapSize.width = 1024;
+            pendantLight.shadow.mapSize.height = 1024;
+            scene.add(pendantLight);
+
+            // Lampu Rim Hangat dari samping
+            const rimLight = new THREE.DirectionalLight(0xffd29d, 0.8);
+            rimLight.position.set(-4, 5, -3);
+            scene.add(rimLight);
+
+            // Lampu Hangat Lembut dari depan
+            const fillLight = new THREE.DirectionalLight(0xffe8cc, 0.45);
+            fillLight.position.set(3, 2, 4);
+            scene.add(fillLight);
+
+            // --- MEMBANGUN OBJEK LINGKUNGAN KAFE ---
+            createCafeEnvironment();
+            createCoffeeCupSet();
+            createCatMascot();
+            createFloatingCoffeeBeans();
+
+            // Event Listener Resize & Interaksi Mouse/Touch
+            window.addEventListener('resize', onWindowResize);
+            setupPointerControls(container);
+        }
+
+        function createCafeEnvironment() {
+            // Permukaan Meja Kayu Bulat Besar
+            const tableGeo = new THREE.CylinderGeometry(3.4, 3.3, 0.25, 64);
+            const tableMat = new THREE.MeshStandardMaterial({
+                color: 0x4a2c18,
+                roughness: 0.45,
+                metalness: 0.08
+            });
+            const table = new THREE.Mesh(tableGeo, tableMat);
+            table.position.y = -0.125;
+            table.receiveShadow = true;
+            scene.add(table);
+
+            // Ring Emas Tipis di Pinggir Meja
+            const rimGeo = new THREE.TorusGeometry(3.38, 0.03, 16, 64);
+            const rimMat = new THREE.MeshStandardMaterial({ color: 0xd4a373, metalness: 0.7, roughness: 0.3 });
+            const rim = new THREE.Mesh(rimGeo, rimMat);
+            rim.rotation.x = Math.PI / 2;
+            rim.position.y = -0.02;
+            scene.add(rim);
+
+            // Lantai Kafe di Bawah
+            const floorGeo = new THREE.CircleGeometry(18, 48);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x140b07, roughness: 0.8 });
+            const floor = new THREE.Mesh(floorGeo, floorMat);
+            floor.rotation.x = -Math.PI / 2;
+            floor.position.y = -2.2;
+            scene.add(floor);
+
+            // Kap Lampu Gantung Estetik di Atas
+            const lampShadeGeo = new THREE.ConeGeometry(0.85, 0.65, 32, 1, true);
+            const lampShadeMat = new THREE.MeshStandardMaterial({
+                color: 0x2b1810,
+                roughness: 0.4,
+                metalness: 0.3,
+                side: THREE.DoubleSide
+            });
+            const lampShade = new THREE.Mesh(lampShadeGeo, lampShadeMat);
+            lampShade.position.set(0, 4.4, 0.5);
+            scene.add(lampShade);
+
+            // Bohlam Menyala di dalam kap lampu
+            const bulbGeo = new THREE.SphereGeometry(0.22, 16, 16);
+            const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd180 });
+            const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+            bulb.position.set(0, 4.15, 0.5);
+            scene.add(bulb);
+
+            // Kabel Lampu ke Langit-langit
+            const cordGeo = new THREE.CylinderGeometry(0.02, 0.02, 4, 8);
+            const cordMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+            const cord = new THREE.Mesh(cordGeo, cordMat);
+            cord.position.set(0, 6.5, 0.5);
+            scene.add(cord);
+
+            // Dekorasi Tanaman Kaktus/Sukulen Mini dalam Pot di Belakang Kiri
+            const potGeo = new THREE.CylinderGeometry(0.28, 0.2, 0.35, 24);
+            const potMat = new THREE.MeshStandardMaterial({ color: 0xb56545, roughness: 0.7 });
+            const pot = new THREE.Mesh(potGeo, potMat);
+            pot.position.set(-1.6, 0.175, -1.2);
+            pot.castShadow = true;
+            pot.receiveShadow = true;
+            scene.add(pot);
+
+            const plantGeo = new THREE.SphereGeometry(0.26, 16, 16);
+            const plantMat = new THREE.MeshStandardMaterial({ color: 0x4a7c59, roughness: 0.6 });
+            const plant = new THREE.Mesh(plantGeo, plantMat);
+            plant.position.set(-1.6, 0.45, -1.2);
+            plant.castShadow = true;
+            scene.add(plant);
+        }
+
+        function createCoffeeCupSet() {
+            const cupGroup = new THREE.Group();
+            cupGroup.position.set(-0.65, 0, 0.35);
+
+            const ceramicMat = new THREE.MeshStandardMaterial({
+                color: 0xfaf3e8,
+                roughness: 0.22,
+                metalness: 0.05
+            });
+
+            // Piring Lepek (Saucer)
+            const saucerGeo = new THREE.CylinderGeometry(0.78, 0.52, 0.08, 36);
+            const saucer = new THREE.Mesh(saucerGeo, ceramicMat);
+            saucer.position.y = 0.04;
+            saucer.castShadow = true;
+            saucer.receiveShadow = true;
+            cupGroup.add(saucer);
+
+            // Badan Cangkir Kopi
+            const cupGeo = new THREE.CylinderGeometry(0.48, 0.34, 0.65, 36);
+            const cup = new THREE.Mesh(cupGeo, ceramicMat);
+            cup.position.y = 0.38;
+            cup.castShadow = true;
+            cup.receiveShadow = true;
+            cupGroup.add(cup);
+
+            // Gagang Cangkir
+            const handleGeo = new THREE.TorusGeometry(0.2, 0.045, 16, 32, Math.PI);
+            const handle = new THREE.Mesh(handleGeo, ceramicMat);
+            handle.position.set(-0.44, 0.4, 0);
+            handle.rotation.z = Math.PI / 2;
+            handle.castShadow = true;
+            cupGroup.add(handle);
+
+            // Cairan Kopi di Dalam Cangkir (Warnanya berubah sesuai menu yang dipilih)
+            const liquidGeo = new THREE.CircleGeometry(0.44, 32);
+            coffeeLiquidMat = new THREE.MeshStandardMaterial({
+                color: 0xb87a4b,
+                roughness: 0.15,
+                metalness: 0.1
+            });
+            const liquid = new THREE.Mesh(liquidGeo, coffeeLiquidMat);
+            liquid.rotation.x = -Math.PI / 2;
+            liquid.position.y = 0.68;
+            cupGroup.add(liquid);
+
+            // Latte Art Hati/Kucing Sederhana di Atas Kopi
+            const foamGeo = new THREE.CircleGeometry(0.16, 20);
+            const foamMat = new THREE.MeshBasicMaterial({ color: 0xfff8eb });
+            const foam = new THREE.Mesh(foamGeo, foamMat);
+            foam.rotation.x = -Math.PI / 2;
+            foam.position.set(0, 0.685, 0);
+            cupGroup.add(foam);
+
+            // Partikel Uap Kopi Hangat
+            const steamGeo = new THREE.SphereGeometry(0.08, 12, 12);
+            for (let i = 0; i < 14; i++) {
+                const steamMat = new THREE.MeshBasicMaterial({
+                    color: 0xffffff,
+                    transparent: true,
+                    opacity: 0.25
+                });
+                const puff = new THREE.Mesh(steamGeo, steamMat);
+                puff.position.set(
+                    (Math.random() - 0.5) * 0.35,
+                    0.8 + Math.random() * 1.1,
+                    (Math.random() - 0.5) * 0.35
+                );
+                puff.userData = {
+                    speed: 0.35 + Math.random() * 0.3,
+                    offset: Math.random() * Math.PI * 2
+                };
+                cupGroup.add(puff);
+                steamParticles.push(puff);
+            }
+
+            // Kue Croissant / Biskuit Pendamping di Piring Kecil
+            const plateGeo = new THREE.CylinderGeometry(0.48, 0.38, 0.05, 28);
+            const plate = new THREE.Mesh(plateGeo, ceramicMat);
+            plate.position.set(-1.35, 0.025, 0.85);
+            plate.receiveShadow = true;
+            scene.add(plate);
+
+            const cookieGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.07, 20);
+            const cookieMat = new THREE.MeshStandardMaterial({ color: 0xc68642, roughness: 0.75 });
+            const cookie = new THREE.Mesh(cookieGeo, cookieMat);
+            cookie.position.set(-1.35, 0.08, 0.85);
+            cookie.castShadow = true;
+            scene.add(cookie);
+
+            scene.add(cupGroup);
+        }
+
+        // ==========================================
+        // 5. MASKOT KUCING 3D ("MOCHI") YANG LUCU
+        // ==========================================
+        function createCatMascot() {
+            catGroup = new THREE.Group();
+            catGroup.position.set(0.75, 0, -0.15);
+            catGroup.rotation.y = -0.35; // Menghadap agak ke kamera & cangkir kopi
+
+            // Material Bulu Kucing (Krem Hangat & Calico Cokelat)
+            const furCreamMat = new THREE.MeshStandardMaterial({ color: 0xf7e7ce, roughness: 0.65 });
+            const furBrownMat = new THREE.MeshStandardMaterial({ color: 0x6f432a, roughness: 0.65 });
+            const pinkMat = new THREE.MeshStandardMaterial({ color: 0xf497a9, roughness: 0.5 });
+            const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a110b, roughness: 0.1, metalness: 0.2 });
+            const collarMat = new THREE.MeshStandardMaterial({ color: 0xc94a4a, roughness: 0.4 });
+            const bellMat = new THREE.MeshStandardMaterial({ color: 0xffd166, metalness: 0.8, roughness: 0.2 });
+
+            // Badan Kucing Duduk Gempal
+            const bodyGeo = new THREE.SphereGeometry(0.54, 32, 32);
+            bodyGeo.scale(1, 1.25, 0.95);
+            const body = new THREE.Mesh(bodyGeo, furCreamMat);
+            body.position.y = 0.62;
+            body.castShadow = true;
+            body.receiveShadow = true;
+            body.name = 'cat_mesh';
+            catGroup.add(body);
+
+            // Bercak Cokelat Lucu di Punggung
+            const patchGeo = new THREE.SphereGeometry(0.32, 20, 20);
+            const patch = new THREE.Mesh(patchGeo, furBrownMat);
+            patch.position.set(0.28, 0.72, -0.22);
+            catGroup.add(patch);
+
+            // Kaki Depan Kucing
+            const pawGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.42, 16);
+            const pawL = new THREE.Mesh(pawGeo, furCreamMat);
+            pawL.position.set(-0.2, 0.21, 0.36);
+            pawL.castShadow = true;
+            catGroup.add(pawL);
+
+            const pawR = new THREE.Mesh(pawGeo, furCreamMat);
+            pawR.position.set(0.2, 0.21, 0.36);
+            pawR.castShadow = true;
+            catGroup.add(pawR);
+
+            // Kalung Merah & Lonceng Emas
+            const collarGeo = new THREE.TorusGeometry(0.36, 0.045, 16, 32);
+            const collar = new THREE.Mesh(collarGeo, collarMat);
+            collar.rotation.x = Math.PI / 2;
+            collar.position.y = 1.15;
+            catGroup.add(collar);
+
+            const bellGeo = new THREE.SphereGeometry(0.08, 16, 16);
+            const bell = new THREE.Mesh(bellGeo, bellMat);
+            bell.position.set(0, 1.1, 0.38);
+            catGroup.add(bell);
+
+            // --- KEPALA KUCING ---
+            catHead = new THREE.Group();
+            catHead.position.set(0, 1.52, 0.08);
+
+            const headGeo = new THREE.SphereGeometry(0.48, 32, 32);
+            headGeo.scale(1.12, 0.96, 1.0);
+            const headMesh = new THREE.Mesh(headGeo, furCreamMat);
+            headMesh.castShadow = true;
+            headMesh.name = 'cat_mesh';
+            catHead.add(headMesh);
+
+            // Telinga Kiri & Kanan
+            const earGeo = new THREE.ConeGeometry(0.18, 0.34, 4);
+            const innerEarGeo = new THREE.ConeGeometry(0.1, 0.22, 4);
+
+            catEarL = new THREE.Group();
+            catEarL.position.set(-0.32, 0.42, 0);
+            catEarL.rotation.z = 0.28;
+            const earLMesh = new THREE.Mesh(earGeo, furBrownMat);
+            const innerLMesh = new THREE.Mesh(innerEarGeo, pinkMat);
+            innerLMesh.position.set(0, -0.02, 0.05);
+            catEarL.add(earLMesh, innerLMesh);
+            catHead.add(catEarL);
+
+            catEarR = new THREE.Group();
+            catEarR.position.set(0.32, 0.42, 0);
+            catEarR.rotation.z = -0.28;
+            const earRMesh = new THREE.Mesh(earGeo, furCreamMat);
+            const innerRMesh = new THREE.Mesh(innerEarGeo, pinkMat);
+            innerRMesh.position.set(0, -0.02, 0.05);
+            catEarR.add(earRMesh, innerRMesh);
+            catHead.add(catEarR);
+
+            // Mata Bulat Menggemaskan + Kilau Putih
+            const eyeGeo = new THREE.SphereGeometry(0.065, 16, 16);
+            const glintGeo = new THREE.SphereGeometry(0.022, 10, 10);
+            const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+            catPupilL = new THREE.Mesh(eyeGeo, eyeMat);
+            catPupilL.position.set(-0.18, 0.04, 0.44);
+            const glintL = new THREE.Mesh(glintGeo, glintMat);
+            glintL.position.set(-0.02, 0.025, 0.055);
+            catPupilL.add(glintL);
+            catHead.add(catPupilL);
+
+            catPupilR = new THREE.Mesh(eyeGeo, eyeMat);
+            catPupilR.position.set(0.18, 0.04, 0.44);
+            const glintR = new THREE.Mesh(glintGeo, glintMat);
+            glintR.position.set(-0.02, 0.025, 0.055);
+            catPupilR.add(glintR);
+            catHead.add(catPupilR);
+
+            // Hidung Pink Kecil & Pipi Merona
+            const noseGeo = new THREE.SphereGeometry(0.042, 12, 12);
+            noseGeo.scale(1.2, 0.8, 0.8);
+            const nose = new THREE.Mesh(noseGeo, pinkMat);
+            nose.position.set(0, -0.05, 0.47);
+            catHead.add(nose);
+
+            const blushGeo = new THREE.CircleGeometry(0.065, 16);
+            const blushMat = new THREE.MeshBasicMaterial({ color: 0xf497a9, transparent: true, opacity: 0.55 });
+            const blushL = new THREE.Mesh(blushGeo, blushMat);
+            blushL.position.set(-0.27, -0.06, 0.41);
+            blushL.rotation.y = -0.45;
+            catHead.add(blushL);
+
+            const blushR = new THREE.Mesh(blushGeo, blushMat);
+            blushR.position.set(0.27, -0.06, 0.41);
+            blushR.rotation.y = 0.45;
+            catHead.add(blushR);
+
+            // Kumis Kucing (Whiskers)
+            const whiskerGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.28, 6);
+            const whiskerMat = new THREE.MeshBasicMaterial({ color: 0x3c2419 });
+            [-1, 1].forEach(side => {
+                for (let j = 0; j < 2; j++) {
+                    const w = new THREE.Mesh(whiskerGeo, whiskerMat);
+                    w.position.set(side * 0.36, -0.06 - j * 0.05, 0.36);
+                    w.rotation.z = Math.PI / 2 + side * (j === 0 ? 0.1 : -0.15);
+                    catHead.add(w);
+                }
+            });
+
+            catGroup.add(catHead);
+
+            // --- EKOR KUCING BERGERAK ---
+            catTail = new THREE.Group();
+            catTail.position.set(0, 0.3, -0.48);
+
+            const tailCurve = new THREE.CatmullRomCurve3([
+                new THREE.Vector3(0, 0, 0),
+                new THREE.Vector3(0, 0.25, -0.35),
+                new THREE.Vector3(0.15, 0.65, -0.45),
+                new THREE.Vector3(0.05, 0.95, -0.25)
+            ]);
+            const tailGeo = new THREE.TubeGeometry(tailCurve, 20, 0.075, 12, false);
+            const tailMesh = new THREE.Mesh(tailGeo, furBrownMat);
+            tailMesh.castShadow = true;
+            catTail.add(tailMesh);
+
+            // Ujung Ekor Bulat
+            const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), furCreamMat);
+            tailTip.position.set(0.05, 0.95, -0.25);
+            catTail.add(tailTip);
+
+            catGroup.add(catTail);
+            scene.add(catGroup);
+        }
+
+        function createFloatingCoffeeBeans() {
+            const beanGeo = new THREE.SphereGeometry(0.075, 14, 14);
+            beanGeo.scale(1.35, 0.75, 0.95);
+            const beanMat = new THREE.MeshStandardMaterial({
+                color: 0x3b1f12,
+                roughness: 0.45,
+                metalness: 0.1
+            });
+
+            for (let i = 0; i < 18; i++) {
+                const bean = new THREE.Mesh(beanGeo, beanMat);
+                const angle = (i / 18) * Math.PI * 2;
+                const radius = 2.1 + Math.random() * 1.4;
+                bean.position.set(
+                    Math.cos(angle) * radius,
+                    0.4 + Math.random() * 2.2,
+                    Math.sin(angle) * radius
+                );
+                bean.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+                bean.userData = {
+                    baseY: bean.position.y,
+                    speed: 0.8 + Math.random() * 0.8,
+                    phase: Math.random() * Math.PI * 2
+                };
+                scene.add(bean);
+                floatingBeans.push(bean);
+            }
+        }
+
+        // ==========================================
+        // 6. KONTROL ORBIT RINGAN & KLIK OBJEK 3D
+        // ==========================================
+        function setupPointerControls(domElement) {
+            let isDragging = false;
+            let prevX = 0;
+            let prevY = 0;
+            let downTime = 0;
+
+            const onDown = (clientX, clientY) => {
+                isDragging = true;
+                prevX = clientX;
+                prevY = clientY;
+                downTime = Date.now();
+            };
+
+            const onMove = (clientX, clientY) => {
+                if (!isDragging) return;
+                const dx = clientX - prevX;
+                const dy = clientY - prevY;
+                userYaw -= dx * 0.0045;
+                userPitch = Math.max(-0.35, Math.min(0.45, userPitch + dy * 0.0035));
+                prevX = clientX;
+                prevY = clientY;
+            };
+
+            const onUp = (clientX, clientY) => {
+                isDragging = false;
+                // Jika klik singkat (< 220ms), cek apakah pengguna mengklik kucing 3D
+                if (Date.now() - downTime < 220) {
+                    checkCatClick(clientX, clientY);
+                }
+            };
+
+            domElement.addEventListener('mousedown', e => onDown(e.clientX, e.clientY));
+            window.addEventListener('mousemove', e => onMove(e.clientX, e.clientY));
+            window.addEventListener('mouseup', e => onUp(e.clientX, e.clientY));
+
+            domElement.addEventListener('touchstart', e => {
+                if (e.touches.length === 1) {
+                    onDown(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchmove', e => {
+                if (e.touches.length === 1) {
+                    onMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            domElement.addEventListener('touchend', e => {
+                if (e.changedTouches.length === 1) {
+                    onUp(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+                }
+            });
+        }
+
+        function checkCatClick(clientX, clientY) {
+            if (!catGroup) return;
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(catGroup.children, true);
+            if (intersects.length > 0) {
+                petCat();
+            }
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // ==========================================
+        // 7. ANIMATION LOOP UTAMA
+        // ==========================================
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = clock.getDelta();
+            const elapsed = clock.getElapsedTime();
+
+            // 1. Animasi Transisi Kamera Antar Slide + Offset Drag Pengguna
+            const offsetVec = new THREE.Vector3().subVectors(targetCamPos, targetLookAt);
+            const spherical = new THREE.Spherical().setFromVector3(offsetVec);
+            spherical.theta += userYaw;
+            spherical.phi = Math.max(0.45, Math.min(1.42, spherical.phi + userPitch));
+
+            const finalCamTarget = new THREE.Vector3().setFromSpherical(spherical).add(targetLookAt);
+            camera.position.lerp(finalCamTarget, 0.06);
+            currentLookAt.lerp(targetLookAt, 0.08);
+            camera.lookAt(currentLookAt);
+
+            // 2. Animasi Maskot Kucing ("Mochi")
+            if (catGroup) {
+                // Napas lembut pada badan
+                const breath = 1 + Math.sin(elapsed * 2.4) * 0.025;
+                catGroup.scale.set(1, breath, 1);
+
+                // Gerakan kepala menoleh & mengangguk gemas
+                if (catHappyTimer > 0) {
+                    catHappyTimer -= dt;
+                    catHead.rotation.z = Math.sin(elapsed * 14) * 0.18;
+                    catHead.position.y = 1.52 + Math.abs(Math.sin(elapsed * 10)) * 0.07;
+                    catTail.rotation.z = Math.sin(elapsed * 12) * 0.45;
+                } else {
+                    catHead.rotation.z = Math.sin(elapsed * 1.3) * 0.07;
+                    catHead.rotation.y = Math.sin(elapsed * 0.9) * 0.14;
+                    catHead.position.y = 1.52 + Math.sin(elapsed * 2.4) * 0.015;
+                    // Kibasan ekor santai
+                    catTail.rotation.z = Math.sin(elapsed * 2.2) * 0.25;
+                    catTail.rotation.x = Math.cos(elapsed * 1.8) * 0.1;
+                }
+
+                // Telinga bergerak sesekali
+                catEarL.rotation.x = Math.sin(elapsed * 3.1) * 0.06;
+                catEarR.rotation.x = Math.cos(elapsed * 2.7) * 0.06;
+
+                // Kedipan mata kucing setiap ~4 detik
+                const blinkCycle = elapsed % 4.2;
+                if (blinkCycle > 4.05) {
+                    catPupilL.scale.y = 0.1;
+                    catPupilR.scale.y = 0.1;
+                } else {
+                    catPupilL.scale.y = 1;
+                    catPupilR.scale.y = 1;
+                }
+            }
+
+            // 3. Animasi Uap Kopi Naik Perlahan
+            steamParticles.forEach(puff => {
+                puff.position.y += puff.userData.speed * dt;
+                puff.position.x = Math.sin(elapsed * 1.5 + puff.userData.offset) * 0.14;
+                const progress = (puff.position.y - 0.8) / 1.2;
+                puff.material.opacity = Math.max(0, 0.28 * (1 - progress));
+                const scale = 0.7 + progress * 0.9;
+                puff.scale.set(scale, scale, scale);
+
+                if (puff.position.y > 2.0) {
+                    puff.position.y = 0.8;
+                }
+            });
+
+            // 4. Animasi Biji Kopi Melayang Lembut di Sekeliling Kafe
+            floatingBeans.forEach(bean => {
+                bean.position.y = bean.userData.baseY + Math.sin(elapsed * bean.userData.speed + bean.userData.phase) * 0.15;
+                bean.rotation.y += 0.4 * dt;
+                bean.rotation.x += 0.25 * dt;
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        // Jalankan inisialisasi saat halaman dimuat penuh
+        window.onload = function () {
+            loadMenuData();
+            initThreeJS();
+            animate();
+            // Sapaan otomatis lembut dari Mochi setelah 1.2 detik
+            setTimeout(() => {
+                const bubble = document.getElementById('cat-speech');
+                bubble.classList.remove('opacity-0');
+                bubble.classList.add('opacity-100');
+                setTimeout(() => {
+                    bubble.classList.remove('opacity-100');
+                    bubble.classList.add('opacity-0');
+                }, 4000);
+            }, 1200);
+        };
+    </script>
+</body>
+</html>
+```.
